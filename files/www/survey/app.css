@@ -248,3 +248,40 @@ select:focus, input[type=search]:focus {
 	font-size: 12px;
 	z-index: 20;
 }
+
+/* --- responsive --- */
+
+/* once there's room, the device list flows into columns. the single-column
+   hairline divider doesn't read across columns, so each device becomes a
+   bordered cell. */
+@media (min-width: 560px) {
+	.devices {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+		gap: 8px;
+		align-content: start;
+	}
+	.dev {
+		border: 1px solid var(--line);
+		border-radius: 2px;
+		padding: 8px 10px;
+	}
+	.empty { grid-column: 1 / -1; }
+}
+
+/* wide landscape (tablet, Legion Go and the like): controls move to a sticky
+   left rail so the device grid gets the full width. */
+@media (min-width: 860px) {
+	main {
+		display: grid;
+		grid-template-columns: 340px minmax(0, 1fr);
+		gap: 16px;
+		max-width: 1600px;
+	}
+	.panel {
+		position: sticky;
+		top: 48px;
+		align-self: start;
+	}
+	.panel > :last-child { margin-bottom: 0; }
+}
