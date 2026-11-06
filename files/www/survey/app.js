@@ -66,6 +66,19 @@ function shortType(t) {
 	return t.replace(/^Wi-Fi\s*/i, "") || t;
 }
 
+// a locally-administered MAC (first-octet bit 0x02 set) is randomized. on a
+// non-AP device that's an ephemeral probe identity -- it rotates constantly, so
+// it can't be counted as a real device or tied to anyone. APs keep their
+// hardware MAC *except* phone hotspots, which often use a randomized BSSID and
+// are exactly what we're hunting, so never treat an AP as noise.
+function isRandomMac(mac) {
+	const o = parseInt(String(mac).slice(0, 2), 16);
+	return !isNaN(o) && (o & 0x02) !== 0;
+}
+function isProbeNoise(d) {
+	return isRandomMac(d.mac) && !/AP/i.test(d.type || "");
+}
+
 // --- rendering ---
 
 function renderStatus(st) {
@@ -111,10 +124,11 @@ function renderDevices() {
 	const box = $("devices");
 	const f = state.filter.toLowerCase();
 
-	// headline count = devices active in the current window, matching the list
-	$("s-devices").textContent = state.running ? String(state.devices.length) : "--";
+	// drop randomized probe MACs: ephemeral identities you can't act on. the
+	// headline then counts real devices active in the window, matching the list.
+	let list = state.devices.filter((d) => !isProbeNoise(d));
+	$("s-devices").textContent = state.running ? String(list.length) : "--";
 
-	let list = state.devices.slice();
 	if (f) {
 		list = list.filter((d) =>
 			(d.name || "").toLowerCase().includes(f) ||
