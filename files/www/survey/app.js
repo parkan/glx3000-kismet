@@ -74,7 +74,10 @@ function renderStatus(st) {
 	pill.textContent = state.running ? (st.mode || "running") : "stopped";
 	pill.className = "pill " + (state.running ? "pill-on" : "pill-off");
 
-	$("s-devices").textContent = st.devices != null ? st.devices : "--";
+	// the "devices" headline is filled by renderDevices from the windowed list,
+	// not from st.devices -- that's kismet's lifetime unique-MAC count, which only
+	// ever climbs (mostly randomized phone probe MACs) and reads as unrealistic.
+	if (!state.running) $("s-devices").textContent = "--";
 	$("s-uptime").textContent = state.running ? fmtDuration(st.uptime || 0) : "--";
 	$("s-gps").textContent = st.gps_fix === true ? "yes" : (state.running ? "no" : "--");
 	$("s-log").textContent = st.log_size || "--";
@@ -107,6 +110,9 @@ function renderGps(g) {
 function renderDevices() {
 	const box = $("devices");
 	const f = state.filter.toLowerCase();
+
+	// headline count = devices active in the current window, matching the list
+	$("s-devices").textContent = state.running ? String(state.devices.length) : "--";
 
 	let list = state.devices.slice();
 	if (f) {
