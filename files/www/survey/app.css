@@ -21,9 +21,18 @@ html, body {
 	color: var(--fg);
 	font: 14px/1.45 var(--mono);
 	-webkit-text-size-adjust: 100%;
+	-webkit-tap-highlight-color: transparent;
 }
 
-input[type=checkbox] { accent-color: var(--cyn); }
+/* every survey client is touch (Xperia phone, Legion Go handheld): size the
+   controls for a finger and kill the double-tap-zoom delay on them. */
+button, select, input, label { touch-action: manipulation; }
+
+input[type=checkbox] {
+	accent-color: var(--cyn);
+	width: 20px;
+	height: 20px;
+}
 
 /* --- header --- */
 
@@ -87,7 +96,8 @@ select, input[type=search] {
 	color: var(--fg);
 	border: 1px solid var(--line);
 	border-radius: 2px;
-	padding: 9px 10px;
+	padding: 11px 10px;
+	min-height: 44px;
 	font: inherit;
 	flex: 1;
 	min-width: 0;
@@ -104,7 +114,7 @@ select:focus, input[type=search]:focus {
 	flex: 1;
 	border: 1px solid var(--line);
 	border-radius: 2px;
-	padding: 11px;
+	padding: 15px 11px;
 	font: inherit;
 	font-weight: 600;
 	letter-spacing: 1px;
@@ -166,7 +176,7 @@ select:focus, input[type=search]:focus {
 
 /* --- filters --- */
 
-.filters { display: flex; gap: 8px; margin-bottom: 10px; }
+.filters { display: flex; gap: 10px; margin-bottom: 10px; }
 .filters #filter { flex: 2; }
 .filters select { flex: 1; }
 
@@ -230,7 +240,7 @@ select:focus, input[type=search]:focus {
 	font-size: 12px;
 	color: var(--dim);
 }
-.auto { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.auto { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .updated { margin-left: auto; font-variant-numeric: tabular-nums; }
 
 /* --- toast --- */
@@ -284,4 +294,7 @@ select:focus, input[type=search]:focus {
 		align-self: start;
 	}
 	.panel > :last-child { margin-bottom: 0; }
+	/* arm's length on the handheld: bigger stat readout uses the rail's room */
+	.stat { padding: 12px 4px; }
+	.stat-val { font-size: 22px; }
 }
