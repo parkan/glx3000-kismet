@@ -1,0 +1,58 @@
+#!/bin/sh
+# set and persist the system clock on a box with NO RTC and NO usable NTP.
+# this is a passive survey rig: no WAN, so sysntpd never syncs. without this,
+# sysfixtime pins the clock to the firmware build epoch on every boot, so logs
+# from different boots land in the same timestamp window and collide -- which
+# looks exactly like (but is not) double-recording, and makes geotag times wrong.
+#
+#   1. restore the last-saved time at boot (forward only) so the clock starts
+#      near-correct and monotonic across boots -- this is what stops the collision
+#   2. once gpsd has a real (2D/3D) fix, set authoritative UTC with `date -s`
+#   3. persist the current time every SAVE_INTERVAL so an unclean power-off
+#      (unplug -- the common case on a battery pack) loses at most that much
+#
+# receive-only: reading gpsd and setting the clock transmit nothing. the box
+# stays RX-only, as the mission requires. this also stands in for fake-hwclock
+# (periodic save beats save-on-shutdown-only, since this box is unplugged dirty).
+
+STORE="/etc/.systime"
+SAVE_INTERVAL=900
+
+save_now() { date +%s > "$STORE" 2>/dev/null; }
+trap 'save_now; exit 0' TERM INT
+
+# 1. restore -- never regress the clock, only jump forward to our saved real time
+if [ -f "$STORE" ]; then
+	s=$(cat "$STORE" 2>/dev/null)
+	case "$s" in
+		''|*[!0-9]*) ;;
+		*) [ "$s" -gt "$(date +%s)" ] && date -s "@$s" >/dev/null 2>&1 ;;
+	esac
+fi
+save_now
+
+# 2+3. keep trying gpsd until a fix sets the clock (then stop trying), and persist
+# the current time throughout so the next boot starts from a real baseline.
+gps_set=0
+last_save=$(date +%s)
+while :; do
+	if [ "$gps_set" -eq 0 ]; then
+		# a TPV with mode 2/3 carries UTC in "time"
+		iso=$(gpspipe -w --seconds 6 2>/dev/null \
+			| grep '"class":"TPV"' | grep -E '"mode":[23]' \
+			| sed -n 's/.*"time":"\([^"]*\)".*/\1/p' | head -1)
+		if [ -n "$iso" ]; then
+			t=$(echo "$iso" | sed 's/\..*//; s/Z.*//')   # -> YYYY-MM-DDThh:mm:ss
+			if date -u -D '%Y-%m-%dT%H:%M:%S' -s "$t" >/dev/null 2>&1; then
+				gps_set=1; save_now; last_save=$(date +%s)
+				logger -t gps-settime "system clock set from GPS: ${t}Z"
+				continue
+			fi
+		fi
+		sleep 3
+	else
+		sleep "$SAVE_INTERVAL"
+	fi
+	now=$(date +%s)
+	[ $((now - last_save)) -ge "$SAVE_INTERVAL" ] && { save_now; last_save=$now; }
+done

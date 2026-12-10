@@ -1,0 +1,15 @@
+#!/bin/sh /etc/rc.common
+# supervise the GPS clock-sync worker. the box has no RTC and no WAN NTP, so GPS
+# is the only real time source; see /usr/bin/gps-settimed for the why and how.
+# START after gpsd (S50) so gpspipe has something to read.
+
+USE_PROCD=1
+START=51
+STOP=89
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/bin/gps-settimed
+	procd_set_param respawn
+	procd_close_instance
+}
