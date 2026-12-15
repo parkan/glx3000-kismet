@@ -8,6 +8,26 @@ pre-built OpenWrt packages. The build uses the OpenWrt SDK for
 cross-compilation and the Image Builder to assemble the final
 firmware.
 
+## This branch: GL-MT1300 (Beryl)
+
+This is the `gl-mt1300-beryl` branch, which sets `device.mk` to the
+MT7621 platform (`ramips/mt7621`, `mipsel_24kc`, `glinet_gl-mt1300`).
+The MT1300 has 256 MB RAM and 32 MB flash, so log Kismet captures to
+USB/SD and keep the number of active sources modest.
+
+The MT1300 is a DSA target, so `sysupgrade` needs both flags -- the
+image layout differs from the stock swconfig config:
+
+```
+sysupgrade -F -n /tmp/*-sysupgrade.bin
+```
+
+The image lands at:
+
+```
+openwrt-imagebuilder-*/bin/targets/ramips/mt7621/openwrt-24.10.5-ramips-mt7621-glinet_gl-mt1300-squashfs-sysupgrade.bin
+```
+
 ## Device targets
 
 The build is device-neutral on `main`. The only device-specific knob is
