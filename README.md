@@ -19,9 +19,10 @@ ships `device.mk` unset, so `make image` on the trunk stops with a
 Build from a device branch, which overrides `device.mk` (and carries
 only that board's hardware notes):
 
-| branch            | board                   | target        |
-|-------------------|-------------------------|---------------|
-| `gl-mt1300-beryl` | GL-iNet GL-MT1300 Beryl | ramips/mt7621 |
+| branch            | board                     | target           |
+|-------------------|---------------------------|------------------|
+| `gl-mt1300-beryl` | GL-iNet GL-MT1300 Beryl   | ramips/mt7621    |
+| `gl-x3000-spitz`  | GL-iNet GL-X3000 Spitz AX | mediatek/filogic |
 
 To add a board, branch from `main`, set the three vars in `device.mk`,
 and keep any device-specific README notes on that branch. Shared work
