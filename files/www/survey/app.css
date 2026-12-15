@@ -1,16 +1,53 @@
+/* chronostasis house fonts, bundled so the offline rig needs no WAN.
+   VT323 = display (latin only); IBM Plex Mono = data (latin + latin-ext). */
+@font-face {
+	font-family: "VT323"; font-style: normal; font-weight: 400; font-display: swap;
+	src: url(fonts/vt323-latin.woff2) format("woff2");
+	unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+	font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap;
+	src: url(fonts/ibm-plex-mono-400-latin.woff2) format("woff2");
+	unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+	font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap;
+	src: url(fonts/ibm-plex-mono-400-latin-ext.woff2) format("woff2");
+	unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+	/* block-element range U+2500-259F for the signal meter glyph */
+	font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap;
+	src: url(fonts/ibm-plex-mono-400-symbols2.woff2) format("woff2");
+	unicode-range: U+2000-2001,U+2004-2008,U+200A,U+23B8-23BD,U+2500-259F;
+}
+@font-face {
+	font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap;
+	src: url(fonts/ibm-plex-mono-600-latin.woff2) format("woff2");
+	unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+	font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap;
+	src: url(fonts/ibm-plex-mono-600-latin-ext.woff2) format("woff2");
+	unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
 :root {
-	--bg: #0a0c10;
-	--panel: #0f1319;
-	--surface: #161b22;
-	--fg: #d5dae1;
-	--dim: #6e7681;
-	--line: #222831;
-	--track: #2b323d;
-	--grn: #3fb950;
-	--ylw: #d29922;
-	--red: #f85149;
-	--cyn: #39c5cf;
-	--mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+	/* chronostasis house palette */
+	--bg: #110f0d;        /* void */
+	--panel: #191310;     /* lift over void: header, cards, stats, footer */
+	--surface: #241a12;   /* interactive: inputs, buttons */
+	--fg: #eee4d0;        /* ink */
+	--dim: #9c8f78;       /* ink-dim */
+	--line: #3a2a1b;      /* subtle warm hairline */
+	--rule: #5e3d27;      /* shadow: emphasis rules */
+	--track: #3a2a1b;     /* dim meter track */
+	--grn: #60a56b;       /* signal */
+	--ylw: #d0a760;       /* ochre (house warning) */
+	--red: #e9483d;       /* alert */
+	--cyn: #38abb1;       /* cyan (info / cool pole) */
+	--mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	--disp: "VT323", "IBM Plex Mono", ui-monospace, monospace;
 }
 
 * { box-sizing: border-box; }
@@ -49,25 +86,29 @@ input[type=checkbox] {
 	z-index: 10;
 }
 .bar h1 {
-	font-size: 14px;
+	font: 20px/1 var(--disp);
 	margin: 0;
-	font-weight: 600;
-	letter-spacing: 2px;
+	letter-spacing: 3px;
 	text-transform: uppercase;
+	color: var(--fg);
 }
-.bar h1::before { content: "\258D"; color: var(--cyn); margin-right: 6px; }
+.bar h1::before {
+	content: "\258D";
+	color: var(--cyn);
+	margin-right: 6px;
+	text-shadow: 0 0 9px var(--cyn);
+}
 
 .pill {
 	margin-left: auto;
-	font-size: 12px;
-	font-weight: 600;
+	font: 16px/1 var(--disp);
 	letter-spacing: 1px;
 	text-transform: uppercase;
 }
 .pill::before { content: "[ "; color: var(--dim); }
 .pill::after  { content: " ]"; color: var(--dim); }
 .pill-off { color: var(--dim); }
-.pill-on  { color: var(--grn); }
+.pill-on  { color: var(--grn); text-shadow: 0 0 9px rgba(96,165,107,.55); }
 
 /* --- layout --- */
 
@@ -114,10 +155,9 @@ select:focus, input[type=search]:focus {
 	flex: 1;
 	border: 1px solid var(--line);
 	border-radius: 2px;
-	padding: 15px 11px;
-	font: inherit;
-	font-weight: 600;
-	letter-spacing: 1px;
+	padding: 13px 11px;
+	font: 19px/1 var(--disp);
+	letter-spacing: 2px;
 	text-transform: uppercase;
 	background: var(--surface);
 	color: var(--fg);
@@ -127,8 +167,10 @@ select:focus, input[type=search]:focus {
 .btn::after  { content: " ]"; }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: .35; cursor: default; }
-.btn-go   { color: var(--grn); border-color: rgba(63,185,80,.4); }
-.btn-stop { color: var(--red); border-color: rgba(248,81,73,.4); }
+.btn-go   { color: var(--grn); border-color: rgba(96,165,107,.4); }
+.btn-stop { color: var(--red); border-color: rgba(233,72,61,.4); }
+.btn-go:not(:disabled):hover   { border-color: var(--grn); text-shadow: 0 0 9px rgba(96,165,107,.5); }
+.btn-stop:not(:disabled):hover { border-color: var(--red); text-shadow: 0 0 9px rgba(233,72,61,.5); }
 
 /* --- stats readout strip --- */
 
@@ -148,9 +190,8 @@ select:focus, input[type=search]:focus {
 .stat:last-child { border-right: 0; }
 .stat-val {
 	display: block;
-	font-size: 17px;
-	font-weight: 700;
-	line-height: 1.1;
+	font: 23px/1 var(--disp);
+	color: var(--fg);
 	font-variant-numeric: tabular-nums;
 }
 .stat-lbl {
@@ -296,5 +337,5 @@ select:focus, input[type=search]:focus {
 	.panel > :last-child { margin-bottom: 0; }
 	/* arm's length on the handheld: bigger stat readout uses the rail's room */
 	.stat { padding: 12px 4px; }
-	.stat-val { font-size: 22px; }
+	.stat-val { font-size: 30px; }
 }
