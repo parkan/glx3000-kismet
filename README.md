@@ -8,6 +8,30 @@ pre-built OpenWrt packages. The build uses the OpenWrt SDK for
 cross-compilation and the Image Builder to assemble the final
 firmware.
 
+## This branch: GL-X3000 (Spitz AX)
+
+This is the `gl-x3000-spitz` branch, which sets `device.mk` to the
+MediaTek Filogic platform (`mediatek/filogic`, `aarch64_cortex-a53`,
+`glinet_gl-x3000`). The X3000 is the originally intended survey
+platform: ath11k radios plus a 5G modem whose multi-constellation GNSS
+(external SMA antenna) would retire the USB-GPS setup entirely.
+
+Status: scaffold. The survey app is device-agnostic and builds on
+`main`, but this target has not been assembled or flashed with it yet.
+Before any field use:
+
+- Hard-disable the cellular modem (airplane mode / `AT+CFUN=4`) so the
+  box never transmits -- the mission is passive-only. GNSS survives
+  `CFUN=4`.
+- Confirm ath11k monitor mode on both radios.
+
+Flash (add `-F` if this target turns out to be DSA, like the MT1300 --
+unverified for this board):
+
+```
+sysupgrade -n /tmp/*-sysupgrade.bin
+```
+
 ## Device targets
 
 The build is device-neutral on `main`. The only device-specific knob is
