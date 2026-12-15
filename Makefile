@@ -1,9 +1,21 @@
 SHELL := /bin/bash
 
 OPENWRT_VERSION := 24.10.5
-OPENWRT_TARGET  := mediatek-filogic
-OPENWRT_ARCH    := aarch64_cortex-a53
-OPENWRT_PROFILE := glinet_gl-x3000
+
+# device-specific target selection lives in device.mk -- unset on the shared
+# trunk (main), set on each device branch (e.g. gl-mt1300-beryl).
+include device.mk
+
+# url/output path form of the target (ramips-mt7621 -> ramips/mt7621)
+OPENWRT_TARGET_PATH := $(subst -,/,$(OPENWRT_TARGET))
+
+# the trunk ships device.mk unset: refuse to build with no device selected,
+# but still allow clean/distclean.
+ifeq ($(strip $(OPENWRT_PROFILE)),)
+ifneq ($(filter-out clean distclean,$(or $(MAKECMDGOALS),all)),)
+$(error no device selected -- set OPENWRT_TARGET/ARCH/PROFILE in device.mk; build from a device branch such as gl-mt1300-beryl)
+endif
+endif
 
 KISMET_TAG := kismet-2025-09-R1
 NPROC := $(shell nproc)
@@ -18,7 +30,7 @@ RUN := podman run --rm \
 	$(IMAGE_TAG)
 
 # download urls
-BASE_URL := https://downloads.openwrt.org/releases/$(OPENWRT_VERSION)/targets/mediatek/filogic
+BASE_URL := https://downloads.openwrt.org/releases/$(OPENWRT_VERSION)/targets/$(OPENWRT_TARGET_PATH)
 SDK_TAR   := openwrt-sdk-$(OPENWRT_VERSION)-$(OPENWRT_TARGET)_gcc-13.3.0_musl.Linux-x86_64.tar.zst
 IB_TAR    := openwrt-imagebuilder-$(OPENWRT_VERSION)-$(OPENWRT_TARGET).Linux-x86_64.tar.zst
 
@@ -61,7 +73,7 @@ FILES_SRC := $(shell find files -type f 2>/dev/null)
 # /etc/kismet/kismet_manuf.txt.gz, so no config change is needed.
 OUI_DB := files/etc/kismet/kismet_manuf.txt.gz
 
-SYSUPGRADE := $(IB)/bin/targets/mediatek/filogic/openwrt-$(OPENWRT_VERSION)-$(OPENWRT_TARGET)-$(OPENWRT_PROFILE)-squashfs-sysupgrade.bin
+SYSUPGRADE := $(IB)/bin/targets/$(OPENWRT_TARGET_PATH)/openwrt-$(OPENWRT_VERSION)-$(OPENWRT_TARGET)-$(OPENWRT_PROFILE)-squashfs-sysupgrade.bin
 
 .PHONY: all container kismet image oui clean distclean
 

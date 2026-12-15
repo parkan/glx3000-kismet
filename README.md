@@ -1,6 +1,6 @@
 # glx3000-kismet
 
-Custom OpenWrt 24.10.5 firmware for the GL-iNet GL-X3000 with
+Custom OpenWrt 24.10.5 firmware for GL-iNet routers with
 [Kismet](https://www.kismetwireless.net/) wireless survey tools.
 
 Only Kismet is compiled from source. Everything else comes from
@@ -8,9 +8,29 @@ pre-built OpenWrt packages. The build uses the OpenWrt SDK for
 cross-compilation and the Image Builder to assemble the final
 firmware.
 
+## Device targets
+
+The build is device-neutral on `main`. The only device-specific knob is
+`device.mk`, which sets the OpenWrt target, package arch, and device
+profile -- everything in the Makefile derives from those three. `main`
+ships `device.mk` unset, so `make image` on the trunk stops with a
+"no device selected" error.
+
+Build from a device branch, which overrides `device.mk` (and carries
+only that board's hardware notes):
+
+| branch            | board                   | target        |
+|-------------------|-------------------------|---------------|
+| `gl-mt1300-beryl` | GL-iNet GL-MT1300 Beryl | ramips/mt7621 |
+
+To add a board, branch from `main`, set the three vars in `device.mk`,
+and keep any device-specific README notes on that branch. Shared work
+(the survey app/UI, clients, OUI db, build tooling) lands on `main` and
+every device branch rebases on top of it.
+
 ## What's included
 
-On top of the default GL-X3000 OpenWrt image:
+On top of the default OpenWrt image:
 
 - kismet + kismet-capture-linux-wifi (2025-09-R1)
 - gpsd, gpsd-clients, picocom
@@ -32,12 +52,13 @@ make image
 
 This handles everything: builds the container, downloads the SDK and
 Image Builder, fetches feed dependencies, compiles Kismet, and
-assembles the firmware image.
+assembles the firmware image. Run it from a device branch -- the trunk
+has no target selected.
 
-The output lands at:
+The output lands at (paths derive from `device.mk`):
 
 ```
-openwrt-imagebuilder-*/bin/targets/mediatek/filogic/openwrt-24.10.5-mediatek-filogic-glinet_gl-x3000-squashfs-sysupgrade.bin
+openwrt-imagebuilder-*/bin/targets/<target>/openwrt-24.10.5-<target>-<profile>-squashfs-sysupgrade.bin
 ```
 
 ### Other targets
@@ -66,13 +87,14 @@ this is a different OpenWrt configuration.
 **Via command line (from the router):**
 
 ```
-scp openwrt-imagebuilder-*/bin/targets/mediatek/filogic/*-sysupgrade.bin root@192.168.8.1:/tmp/
+scp openwrt-imagebuilder-*/bin/targets/*/*-sysupgrade.bin root@192.168.8.1:/tmp/
 ssh root@192.168.8.1
 sysupgrade -n /tmp/*-sysupgrade.bin
 ```
 
 The `-n` flag discards existing settings, which is what you want for
-a clean install of a different firmware build.
+a clean install of a different firmware build. Some targets (DSA-based
+boards) also need `-F`; see the device branch's notes.
 
 ### Option 2: initramfs (temporary boot)
 
@@ -96,7 +118,7 @@ Open `http://192.168.1.1` in a browser and upload the
 ```
 tftp 192.168.1.1
 binary
-put openwrt-imagebuilder-*/bin/targets/mediatek/filogic/*-initramfs-kernel.bin
+put openwrt-imagebuilder-*/bin/targets/*/*-initramfs-kernel.bin
 ```
 
 The router boots into the custom image. Nothing is written to flash.
@@ -114,8 +136,8 @@ passwd
 
 ## Scanning
 
-The GL-X3000 has two radios: `phy0` (2.4 GHz, mt76) and `phy1`
-(5 GHz, mt76). Both support monitor mode. You can dedicate one or
+Most GL-iNet dual-band routers expose two radios: `phy0` (2.4 GHz) and
+`phy1` (5 GHz). Both support monitor mode. You can dedicate one or
 both to scanning while keeping the other for management access.
 
 Access the Kismet web UI at `http://<router-ip>:2501` after starting.
