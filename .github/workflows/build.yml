@@ -2,14 +2,40 @@ name: Build OpenWrt Image
 
 on:
   push:
-    branches: [main]
+    branches: [main, gl-mt1300-beryl, gl-x3000-spitz]
   pull_request:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    # x3000 is a scaffold whose image has never been built -- let its leg fail
+    # without failing the run or the known-good mt1300 leg.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: gl-mt1300-beryl
+            experimental: false
+          - device: gl-x3000-spitz
+            experimental: true
+    name: build (${{ matrix.device }})
     steps:
       - uses: actions/checkout@v4
+
+      # device.mk is the only build-affecting diff between branches. overlay the
+      # device branch's copy onto whatever ref triggered us: main ships it unset,
+      # so this both selects the target and lets a trunk change be built per board.
+      - name: Select ${{ matrix.device }}
+        run: |
+          git fetch --depth=1 origin ${{ matrix.device }}
+          git checkout FETCH_HEAD -- device.mk
+          echo '--- device.mk ---'
+          cat device.mk
+
+      - name: Resolve target path
+        id: target
+        run: echo "path=$(make -s print-OPENWRT_TARGET_PATH)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Podman
         uses: parkan/github-actions/setup-podman-docker@main
@@ -23,7 +49,7 @@ jobs:
           path: |
             openwrt-sdk-*.tar.zst
             openwrt-imagebuilder-*.tar.zst
-          key: openwrt-24.10.5
+          key: openwrt-24.10.5-${{ matrix.device }}
 
       - name: Cache feeds
         uses: actions/cache@v4
@@ -41,16 +67,16 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: openwrt-gl-x3000-kismet
+          name: openwrt-${{ matrix.device }}-kismet
           path: |
-            openwrt-imagebuilder-*/bin/targets/mediatek/filogic/*sysupgrade*
-            openwrt-imagebuilder-*/bin/targets/mediatek/filogic/*initramfs*
-            openwrt-imagebuilder-*/bin/targets/mediatek/filogic/sha256sums
+            openwrt-imagebuilder-*/bin/targets/${{ steps.target.outputs.path }}/*sysupgrade*
+            openwrt-imagebuilder-*/bin/targets/${{ steps.target.outputs.path }}/*initramfs*
+            openwrt-imagebuilder-*/bin/targets/${{ steps.target.outputs.path }}/sha256sums
 
       - name: Create release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            openwrt-imagebuilder-*/bin/targets/mediatek/filogic/*sysupgrade*
-            openwrt-imagebuilder-*/bin/targets/mediatek/filogic/*initramfs*
+            openwrt-imagebuilder-*/bin/targets/${{ steps.target.outputs.path }}/*sysupgrade*
+            openwrt-imagebuilder-*/bin/targets/${{ steps.target.outputs.path }}/*initramfs*

@@ -218,3 +218,7 @@ distclean:
 	rm -rf $(SDK) $(IB) $(KISMET_PKG) feeds
 	rm -f $(SDK_TAR) $(IB_TAR) $(CONTAINER_BUILT)
 	podman rmi $(IMAGE_TAG) 2>/dev/null || true
+
+# print any make variable (for CI/scripts): make -s print-OPENWRT_TARGET_PATH
+print-%:
+	@echo '$($*)'
