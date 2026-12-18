@@ -11,10 +11,10 @@ firmware.
 ## Device targets
 
 The build is device-neutral on `main`. The only device-specific knob is
-`device.mk`, which sets the OpenWrt target, package arch, and device
-profile -- everything in the Makefile derives from those three. `main`
-ships `device.mk` unset, so `make image` on the trunk stops with a
-"no device selected" error.
+`device.mk`, which sets the OpenWrt target, package arch, device profile,
+and any board-specific extra packages (`DEVICE_PACKAGES`) -- everything in
+the Makefile derives from those. `main` ships `device.mk` unset, so `make
+image` on the trunk stops with a "no device selected" error.
 
 Build from a device branch, which overrides `device.mk` (and carries
 only that board's hardware notes):

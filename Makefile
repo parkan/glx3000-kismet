@@ -58,12 +58,15 @@ KISMET_BUILT    := $(SDK)/.kismet-built
 
 KISMET_PKGS := kismet kismet-capture-linux-wifi
 
+# device-neutral package set. board-specific additions (e.g. the ramips SD-card
+# MMC host driver) come from DEVICE_PACKAGES in device.mk.
 PACKAGES := kismet kismet-capture-linux-wifi \
 	gpsd gpsd-clients picocom \
 	luci luci-ssl \
 	wget-ssl curl htop nano usbutils \
 	block-mount kmod-fs-ext4 e2fsprogs kmod-fs-vfat \
-	kmod-mmc-mtk kmod-usb-acm
+	kmod-usb-acm \
+	$(DEVICE_PACKAGES)
 
 # files/ overlay baked into the image; list them so edits retrigger the build
 FILES_SRC := $(shell find files -type f 2>/dev/null)
