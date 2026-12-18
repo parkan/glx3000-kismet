@@ -71,9 +71,9 @@ PACKAGES := kismet kismet-capture-linux-wifi \
 # files/ overlay baked into the image; list them so edits retrigger the build
 FILES_SRC := $(shell find files -type f 2>/dev/null)
 
-# kismet's MAC->vendor db. generated from the IEEE registry rather than committed:
-# it's a ~400K artifact that goes stale. kismet_package.conf already points at
-# /etc/kismet/kismet_manuf.txt.gz, so no config change is needed.
+# kismet's MAC->vendor db. vendored (committed) so the build stays hermetic --
+# no IEEE download at image time. refresh manually with `make oui` and commit.
+# kismet_package.conf already points at /etc/kismet/kismet_manuf.txt.gz.
 OUI_DB := files/etc/kismet/kismet_manuf.txt.gz
 
 SYSUPGRADE := $(IB)/bin/targets/$(OPENWRT_TARGET_PATH)/openwrt-$(OPENWRT_VERSION)-$(OPENWRT_TARGET)-$(OPENWRT_PROFILE)-squashfs-sysupgrade.bin
@@ -196,12 +196,13 @@ kismet: $(KISMET_BUILT)
 
 # --- assemble image ---
 
-$(OUI_DB): tools/gen-oui-db.sh | $(CONTAINER_BUILT)
-	$(RUN) sh tools/gen-oui-db.sh $@
+# manual refresh of the vendored OUI db; run occasionally and commit the result.
+# deliberately not a build dependency -- the committed db ships as-is via the
+# files/ overlay, so a normal build never downloads from IEEE.
+oui: | $(CONTAINER_BUILT)
+	$(RUN) sh tools/gen-oui-db.sh $(OUI_DB)
 
-oui: $(OUI_DB)
-
-$(SYSUPGRADE): $(KISMET_BUILT) $(IB)/.extracted $(FILES_SRC) $(OUI_DB)
+$(SYSUPGRADE): $(KISMET_BUILT) $(IB)/.extracted $(FILES_SRC)
 	cp $(SDK)/bin/packages/$(OPENWRT_ARCH)/base/kismet*.ipk $(IB)/packages/
 	$(RUN) make -C $(IB) image \
 		PROFILE="$(OPENWRT_PROFILE)" \
