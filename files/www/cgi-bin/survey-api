@@ -1,10 +1,11 @@
 #!/bin/sh
 # survey-ui backend (uhttpd cgi)
 #
-# kismet binds to 127.0.0.1 only (see kismet_site.conf), so the browser
-# cannot reach it directly. this script is the only thing that talks to
-# kismet -- it proxies the handful of endpoints the ui needs and keeps the
-# credentials server-side. it also drives the survey cli for session control.
+# the ui never talks to kismet directly: this script proxies the handful of
+# endpoints it needs, so the page stays same-origin on :80 and carries no
+# credentials. kismet itself still listens on 0.0.0.0:2501 for its native ui
+# (see kismet_site.conf) -- this is a convenience proxy, not an isolation
+# boundary. it also drives the survey cli for session control.
 #
 # runs as root under uhttpd, which is what the survey cli needs anyway
 # (iw, ip link, mount, kismet).

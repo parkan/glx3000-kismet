@@ -24,7 +24,7 @@ only that board's hardware notes):
 | `gl-mt1300-beryl` | GL-iNet GL-MT1300 Beryl   | ramips/mt7621    |
 | `gl-x3000-spitz`  | GL-iNet GL-X3000 Spitz AX | mediatek/filogic |
 
-To add a board, branch from `main`, set the three vars in `device.mk`,
+To add a board, branch from `main`, set the target vars in `device.mk`,
 and keep any device-specific README notes on that branch. Shared work
 (the survey app/UI, clients, OUI db, build tooling) lands on `main` and
 every device branch rebases on top of it.
@@ -37,7 +37,11 @@ On top of the default OpenWrt image:
 - gpsd, gpsd-clients, picocom
 - luci + luci-ssl
 - wget-ssl, curl, htop, nano, usbutils
-- ext4 and vfat filesystem support
+- ext4 and vfat filesystem support, block-mount, e2fsprogs
+- kmod-usb-acm (USB GPS dongles)
+- the survey rig itself, baked in from the `files/` overlay: the `survey`
+  and `radio` commands, the `/survey/` web UI, boot-time monitor
+  interfaces, GPS clock sync, and Kismet's MAC-vendor (OUI) database
 
 ## Requirements
 
@@ -67,6 +71,8 @@ openwrt-imagebuilder-*/bin/targets/<target>/openwrt-24.10.5-<target>-<profile>-s
 ```
 make container   # build the podman container only
 make kismet      # compile kismet packages only
+make test        # run the host-side parser tests (no device needed)
+make oui         # refresh the vendored OUI db from IEEE, then commit it
 make clean       # remove build outputs (preserves SDK state)
 make distclean   # remove everything, start from scratch
 ```
@@ -135,85 +141,79 @@ ssh root@192.168.1.1
 passwd
 ```
 
-## Scanning
+## The survey rig
 
-Most GL-iNet dual-band routers expose two radios: `phy0` (2.4 GHz) and
-`phy1` (5 GHz). Both support monitor mode. You can dedicate one or
-both to scanning while keeping the other for management access.
+The image boots as a passive, receive-only survey box. It never brings
+up an access point, so reach it over **wired ethernet on a LAN port**.
 
-Access the Kismet web UI at `http://<router-ip>:2501` after starting.
+What happens at boot, with no setup:
 
-### Monitor mode (promiscuous)
+- `survey-monitor` creates one monitor interface per radio (`mon0`,
+  `mon1`, ...). The radios are otherwise left disabled.
+- gpsd starts on `/dev/ttyACM0` (a u-blox USB dongle such as the VK-172),
+  bound to localhost. Plugging the dongle in later is fine.
+- `gps-settime` restores the last saved clock, then sets it from GPS on
+  the first fix. The box has no RTC and no NTP, so this is its only time
+  source.
+- A storage device labelled `kismet` (ext4) is mounted at `/mnt/kismet`.
+  Prepare a card with `mkfs.ext4 -L kismet <device>`.
 
-Full passive capture -- sees all frames including those destined for
-other stations. Required for complete survey coverage.
+Kismet is not started at boot -- a survey session starts it.
+
+### Web UI
+
+Open `http://192.168.1.1/survey/` (plain HTTP). It starts and stops
+sessions and shows a live device list with signal, channel, encryption
+and vendor, plus GPS position and satellite count. Randomized client
+probe MACs are hidden; access points are always shown.
+
+Kismet's own UI is at `http://192.168.1.1:2501` while a session runs.
+The login is fixed in `/etc/kismet/kismet_site.conf` as
+`survey` / `survey` so the survey tools can reach it without the
+first-run setup. Kismet listens on all interfaces; change the
+credentials if the box is ever on a network you don't trust.
+
+For a handheld kiosk launcher, see `clients/legion/`.
+
+### Command line
 
 ```sh
-# take down any managed interfaces on the radio you want to use
-ip link set wlan1 down
-iw dev wlan1 del
-
-# create a monitor interface
-iw phy phy1 interface add mon0 type monitor
-ip link set mon0 up
-
-# start kismet with the monitor source
-kismet -c mon0
+survey start            # passive monitor capture on mon0/mon1 (default)
+survey start scan       # active iw scan -- see below
+survey status           # JSON: mode, uptime, device count, gps fix, log size
+survey stop
 ```
 
-To scan both radios:
+A session is named `survey-YYYYmmdd-HHMMSS` and writes a kismetdb log
+to `/mnt/kismet`. If no `kismet`-labelled storage is mounted, it logs to
+RAM under `/tmp/survey/logs` and warns -- those logs are lost on reboot.
+
+**Monitor mode** is the default and the only passive mode: full frame
+capture on every radio, nothing transmitted. Each radio is pinned to the
+channels its own phy reports, which matters on dual-band single-chip
+radios where Kismet would otherwise give both the same hop list.
+
+**Scan mode** runs `iw scan` in a loop and feeds the results to Kismet's
+scan report API. It **transmits probe requests** and needs managed
+interfaces, so it brings the radios up with `wifi up` if none exist. It
+sees access points only, not clients. Use it only where transmitting is
+acceptable. The interval comes from `scan_interval` in
+`/etc/survey/config.json` and is read at session start.
 
 ```sh
-ip link set wlan0 down
-iw dev wlan0 del
-iw phy phy0 interface add mon1 type monitor
-ip link set mon1 up
+radio off       # take the monitor interfaces down
+radio on        # bring them back
+radio status
+```
 
+### Running Kismet by hand
+
+Nothing stops you using Kismet directly on the boot-time monitor
+interfaces. Stop any survey session first, since both use port 2501:
+
+```sh
 kismet -c mon0 -c mon1
 ```
 
-This tears down the WiFi AP, so you need wired ethernet or a
-separate management interface to reach the router.
-
-To restore normal operation afterward:
-
-```sh
-ip link set mon0 down
-iw dev mon0 del
-wifi up
-```
-
-### Associated mode (non-promiscuous)
-
-Kismet scans using the managed (AP/client) interface without entering
-monitor mode. Sees only beacons, probe responses, and frames the
-radio would normally receive. Less complete than monitor mode, but
-the WiFi AP stays up -- clients stay connected and you can manage
-the router over WiFi.
-
-```sh
-kismet -c wlan1:type=linuxwifi,vif=managed
-```
-
-Or both radios:
-
-```sh
-kismet -c wlan0:type=linuxwifi,vif=managed -c wlan1:type=linuxwifi,vif=managed
-```
-
-Kismet will trigger periodic channel hops using the existing
-interface. Clients may see brief interruptions during hops but
-generally stay associated.
-
-### Adding GPS
-
-If a USB GPS is connected (shows up as `/dev/ttyUSB*` or
-`/dev/ttyACM*`):
-
-```sh
-gpsd /dev/ttyUSB0
-kismet -c mon0 --override gps=gpsd:host=localhost,port=2947
-```
-
-Kismet logs location data alongside wireless observations, producing
-wardriving-style output.
+The site config already sends logs to `/mnt/kismet` and reads GPS from
+the local gpsd, so no extra flags are needed for either.

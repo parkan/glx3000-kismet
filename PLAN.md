@@ -1,5 +1,26 @@
 # GL-X3000 Kismet Survey Image: Build Plan for Claude Code
 
+> **Historical document.** This is the original plan the project started
+> from, kept for context. It does not describe the repo as built -- the
+> README and the code are authoritative. Where they disagree with this
+> file, this file is wrong. The main divergences:
+>
+> - **Build:** no full OpenWrt source build. Only Kismet is compiled, with
+>   the OpenWrt SDK; the Image Builder assembles the image from pre-built
+>   packages (`make image`, in a podman container). Phases 0-4 do not apply.
+> - **Board:** the working target is the GL-MT1300 (Beryl); the GL-X3000 is
+>   an unbuilt scaffold on its own branch. Targets live in `device.mk` on
+>   per-device branches.
+> - **GPS:** a VK-172 USB dongle on `/dev/ttyACM0` via the gpsd service, not
+>   the X3000's Quectel modem GNSS. No AT commands are involved.
+> - **Runtime:** the `survey` CLI and the `/survey/` web UI replace
+>   `survey-walk.sh` and `kismet-monitor.sh`. Monitor interfaces are created
+>   at boot by the `survey-monitor` init script and no AP is ever brought up;
+>   passive monitor capture is the default and scan mode is the exception.
+> - **Kismet config:** `files/etc/kismet/kismet_site.conf` (fixed
+>   `survey:survey` credentials, logs to the SD at `/mnt/kismet`), not the
+>   site config sketched in Phase 6c.
+
 ## Objective
 
 Build a custom OpenWrt image for the GL-iNet GL-X3000 (Spitz AX) that provides:
