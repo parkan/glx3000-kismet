@@ -6,6 +6,13 @@ on:
   pull_request:
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run parser tests
+        run: make test
+
   build:
     runs-on: ubuntu-latest
     # x3000 is a scaffold whose image has never been built -- let its leg fail

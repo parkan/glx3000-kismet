@@ -10,9 +10,9 @@ include device.mk
 OPENWRT_TARGET_PATH := $(subst -,/,$(OPENWRT_TARGET))
 
 # the trunk ships device.mk unset: refuse to build with no device selected,
-# but still allow clean/distclean.
+# but still allow clean/distclean/test, which need no target.
 ifeq ($(strip $(OPENWRT_PROFILE)),)
-ifneq ($(filter-out clean distclean,$(or $(MAKECMDGOALS),all)),)
+ifneq ($(filter-out clean distclean test,$(or $(MAKECMDGOALS),all)),)
 $(error no device selected -- set OPENWRT_TARGET/ARCH/PROFILE in device.mk; build from a device branch such as gl-mt1300-beryl)
 endif
 endif
@@ -78,7 +78,7 @@ OUI_DB := files/etc/kismet/kismet_manuf.txt.gz
 
 SYSUPGRADE := $(IB)/bin/targets/$(OPENWRT_TARGET_PATH)/openwrt-$(OPENWRT_VERSION)-$(OPENWRT_TARGET)-$(OPENWRT_PROFILE)-squashfs-sysupgrade.bin
 
-.PHONY: all container kismet image oui clean distclean
+.PHONY: all container kismet image oui test clean distclean
 
 all: image
 
@@ -212,6 +212,10 @@ $(SYSUPGRADE): $(KISMET_BUILT) $(IB)/.extracted $(FILES_SRC)
 image: $(SYSUPGRADE)
 
 # --- helpers ---
+
+# host-side, device-independent: runs on the trunk with device.mk unset
+test:
+	sh tests/test-iw-parser.sh
 
 clean:
 	rm -rf $(SDK)/bin $(SDK)/tmp
