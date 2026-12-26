@@ -13,7 +13,7 @@ firmware.
 This is the `gl-x3000-spitz` branch, which sets `device.mk` to the
 MediaTek Filogic platform (`mediatek/filogic`, `aarch64_cortex-a53`,
 `glinet_gl-x3000`). The X3000 is the originally intended survey
-platform: ath11k radios plus a 5G modem whose multi-constellation GNSS
+platform: mt76 radios (MT7981) plus a 5G modem whose multi-constellation GNSS
 (external SMA antenna) would retire the USB-GPS setup entirely.
 
 Status: scaffold. The survey app is device-agnostic and builds on
@@ -23,7 +23,7 @@ Before any field use:
 - Hard-disable the cellular modem (airplane mode / `AT+CFUN=4`) so the
   box never transmits -- the mission is passive-only. GNSS survives
   `CFUN=4`.
-- Confirm ath11k monitor mode on both radios.
+- Confirm mt76 monitor mode on both radios.
 
 Flash (add `-F` if this target turns out to be DSA, like the MT1300 --
 unverified for this board):
