@@ -20,45 +20,48 @@ wait_for_kismet() {
 
 # parse iw scan output into kismet scan_report json
 # reads from stdin, writes json to stdout
+#
+# iw prints the SSID already escaped (\xNN for non-printables, \\ for a
+# backslash), so backslashes are routine here, not exotic. we pass iw's
+# rendering through verbatim, which means every backslash and quote has to be
+# json-escaped. done char by char because gsub's backslash handling in the
+# replacement differs between busybox awk and gawk.
 parse_iw_scan() {
 	awk -v name="$SOURCE_NAME" -v uuid="$SOURCE_UUID" '
-	BEGIN { first = 1; printf "{\"source_name\":\"%s\",\"source_uuid\":\"%s\",\"reports\":[", name, uuid }
-	/^BSS / {
-		if (bssid != "") {
-			if (!first) printf ","
-			printf "{\"bssid\":\"%s\"", bssid
-			if (ssid != "") printf ",\"ssid\":\"%s\"", ssid
-			if (freq != "") printf ",\"freqkhz\":%d", freq * 1000
-			if (signal != "") printf ",\"signal\":%d", signal
-			if (chan != "") printf ",\"channel\":\"%s\"", chan
-			first = 0
-			printf "}"
+	function esc(s,    out, i, c) {
+		out = ""
+		for (i = 1; i <= length(s); i++) {
+			c = substr(s, i, 1)
+			if (c == "\\" || c == "\"") out = out "\\" c
+			else out = out c
 		}
-		bssid = ""; ssid = ""; freq = ""; signal = ""; chan = ""
+		return out
+	}
+	function emit() {
+		if (bssid == "") return
+		if (n++) printf ","
+		printf "{\"bssid\":\"%s\"", bssid
+		if (ssid != "") printf ",\"ssid\":\"%s\"", esc(ssid)
+		if (freq != "") printf ",\"freqkhz\":%d", freq * 1000
+		if (signal != "") printf ",\"signal\":%d", signal
+		if (chan != "") printf ",\"channel\":\"%s\"", chan
+		printf "}"
+	}
+	BEGIN { printf "{\"source_name\":\"%s\",\"source_uuid\":\"%s\",\"reports\":[", esc(name), esc(uuid) }
+	/^BSS / {
+		emit()
+		ssid = ""; freq = ""; signal = ""; chan = ""
 		gsub(/[()].*/, "", $2)
 		bssid = toupper($2)
 	}
-	/freq:/ { freq = $2 }
-	/signal:/ { signal = int($2) }
-	/SSID:/ {
-		ssid = ""
-		for (i = 2; i <= NF; i++) ssid = ssid (i > 2 ? " " : "") $i
-		gsub(/"/, "\\\"", ssid)
-	}
+	/^[ \t]*freq:/ { freq = $2 }
+	/^[ \t]*signal:/ { signal = int($2) }
+	# take the rest of the line, not the fields -- field splitting would
+	# collapse runs of spaces inside the name
+	/^[ \t]*SSID:/ { ssid = $0; sub(/^[ \t]*SSID: ?/, "", ssid) }
 	/DS Parameter set: channel/ { chan = $NF }
 	/primary channel:/ { if (chan == "") chan = $NF }
-	END {
-		if (bssid != "") {
-			if (!first) printf ","
-			printf "{\"bssid\":\"%s\"", bssid
-			if (ssid != "") printf ",\"ssid\":\"%s\"", ssid
-			if (freq != "") printf ",\"freqkhz\":%d", freq * 1000
-			if (signal != "") printf ",\"signal\":%d", signal
-			if (chan != "") printf ",\"channel\":\"%s\"", chan
-			printf "}"
-		}
-		printf "]}"
-	}
+	END { emit(); printf "]}" }
 	'
 }
 
@@ -83,7 +86,7 @@ while true; do
 	done
 
 	if [ -n "$scan_output" ]; then
-		echo "$scan_output" | parse_iw_scan | \
+		printf '%s\n' "$scan_output" | parse_iw_scan | \
 			curl -s -u "$KISMET_AUTH" \
 				-X POST "$KISMET_URL/phy/phy80211/scan/scan_report.cmd" \
 				-H "Content-Type: application/json" \

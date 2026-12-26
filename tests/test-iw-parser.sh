@@ -19,8 +19,8 @@ check() {
 		echo "ok: $name"
 	else
 		echo "FAIL: $name"
-		echo "  expected: $expected"
-		echo "  actual:   $actual"
+		printf '  expected: %s\n' "$expected"
+		printf '  actual:   %s\n' "$actual"
 		fail=1
 	fi
 }
@@ -42,27 +42,27 @@ IW
 
 check "single AP - bssid" \
 	"AA:BB:CC:DD:EE:FF" \
-	"$(echo "$result" | jq_field "['reports'][0]['bssid']")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'][0]['bssid']")"
 
 check "single AP - ssid" \
 	"TestNetwork" \
-	"$(echo "$result" | jq_field "['reports'][0]['ssid']")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'][0]['ssid']")"
 
 check "single AP - freqkhz" \
 	"2412000" \
-	"$(echo "$result" | jq_field "['reports'][0]['freqkhz']")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'][0]['freqkhz']")"
 
 check "single AP - signal" \
 	"-62" \
-	"$(echo "$result" | jq_field "['reports'][0]['signal']")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'][0]['signal']")"
 
 check "single AP - channel" \
 	"1" \
-	"$(echo "$result" | jq_field "['reports'][0]['channel']")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'][0]['channel']")"
 
 check "single AP - report count" \
 	"1" \
-	"$(echo "$result" | jq_field "['reports'].__len__()")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'].__len__()")"
 
 # --- test: multiple APs ---
 
@@ -87,19 +87,19 @@ IW
 
 check "multi AP - count" \
 	"3" \
-	"$(echo "$result" | jq_field "['reports'].__len__()")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'].__len__()")"
 
 check "multi AP - second bssid" \
 	"11:22:33:44:55:66" \
-	"$(echo "$result" | jq_field "['reports'][1]['bssid']")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'][1]['bssid']")"
 
 check "multi AP - third ssid with spaces" \
 	"CoffeeShop Free WiFi" \
-	"$(echo "$result" | jq_field "['reports'][2]['ssid']")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'][2]['ssid']")"
 
 check "multi AP - 5GHz freq" \
 	"5180000" \
-	"$(echo "$result" | jq_field "['reports'][1]['freqkhz']")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'][1]['freqkhz']")"
 
 # --- test: hidden SSID ---
 
@@ -114,7 +114,7 @@ IW
 
 check "hidden SSID - no ssid key" \
 	"False" \
-	"$(echo "$result" | jq_field ".get('reports')[0].__contains__('ssid')")"
+	"$(printf '%s\n' "$result" | jq_field ".get('reports')[0].__contains__('ssid')")"
 
 # --- test: empty input ---
 
@@ -122,17 +122,17 @@ result=$(echo "" | parse_iw_scan)
 
 check "empty input - valid json" \
 	"0" \
-	"$(echo "$result" | jq_field "['reports'].__len__()")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'].__len__()")"
 
 # --- test: source metadata ---
 
 check "source name" \
 	"test-source" \
-	"$(echo "$result" | jq_field "['source_name']")"
+	"$(printf '%s\n' "$result" | jq_field "['source_name']")"
 
 check "source uuid" \
 	"00000000-0000-0000-0000-000000000000" \
-	"$(echo "$result" | jq_field "['source_uuid']")"
+	"$(printf '%s\n' "$result" | jq_field "['source_uuid']")"
 
 # --- test: SSID with quotes ---
 
@@ -147,11 +147,70 @@ IW
 
 check "ssid with quotes - valid json" \
 	"1" \
-	"$(echo "$result" | jq_field "['reports'].__len__()")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'].__len__()")"
 
 check "ssid with quotes - value" \
 	"Bob's \"Best\" WiFi" \
-	"$(echo "$result" | jq_field "['reports'][0]['ssid']")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'][0]['ssid']")"
+
+# --- test: SSID with backslashes (iw escapes non-printables as \xNN) ---
+
+result=$(cat <<'IW' | parse_iw_scan
+BSS aa:bb:cc:dd:ee:ff(on wlan0)
+	freq: 2412
+	signal: -50.00 dBm
+	SSID: caf\xc3\xa9 \\ "x"
+	DS Parameter set: channel 1
+BSS 11:22:33:44:55:66(on wlan0)
+	freq: 2437
+	signal: -51.00 dBm
+	SSID: after
+IW
+)
+
+check "ssid with backslashes - valid json" \
+	"2" \
+	"$(printf '%s\n' "$result" | jq_field "['reports'].__len__()")"
+
+check "ssid with backslashes - passed through verbatim" \
+	'caf\xc3\xa9 \\ "x"' \
+	"$(printf '%s\n' "$result" | jq_field "['reports'][0]['ssid']")"
+
+# --- test: SSID with a run of spaces ---
+
+result=$(cat <<'IW' | parse_iw_scan
+BSS aa:bb:cc:dd:ee:ff(on wlan0)
+	freq: 2412
+	signal: -50.00 dBm
+	SSID: two  spaces
+IW
+)
+
+check "ssid with a run of spaces - preserved" \
+	"two  spaces" \
+	"$(printf '%s\n' "$result" | jq_field "['reports'][0]['ssid']")"
+
+# --- test: IE lines that merely mention a field name ---
+
+result=$(cat <<'IW' | parse_iw_scan
+BSS aa:bb:cc:dd:ee:ff(on wlan0)
+	freq: 5180
+	signal: -50.00 dBm
+	SSID: Real
+	VHT operation:
+		 * center freq segment 1: 42
+	Extended capabilities:
+		 * SSID List
+IW
+)
+
+check "ie noise - ssid untouched" \
+	"Real" \
+	"$(printf '%s\n' "$result" | jq_field "['reports'][0]['ssid']")"
+
+check "ie noise - freq untouched" \
+	"5180000" \
+	"$(printf '%s\n' "$result" | jq_field "['reports'][0]['freqkhz']")"
 
 # --- test: primary channel fallback ---
 
@@ -167,7 +226,7 @@ IW
 
 check "primary channel fallback" \
 	"149" \
-	"$(echo "$result" | jq_field "['reports'][0]['channel']")"
+	"$(printf '%s\n' "$result" | jq_field "['reports'][0]['channel']")"
 
 # --- summary ---
 
