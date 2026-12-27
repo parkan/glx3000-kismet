@@ -18,6 +18,11 @@ endif
 endif
 
 KISMET_TAG := kismet-2025-09-R1
+# upstream packaging, pinned: the sed patches below are written against this
+# layout, and upstream HEAD has since moved to 2026-10-R1 with a libwebsockets
+# dep on the capture helpers that our sparse feeds don't carry. bump together
+# with KISMET_TAG and the patch chain, never on its own.
+KISMET_PKG_REF := be8312de23c417b2ad92d85a60ada35dd5b7d935
 NPROC := $(shell nproc)
 
 IMAGE_NAME := openwrt-builder
@@ -144,6 +149,7 @@ $(SDK_READY): $(SDK)/.extracted $(FEED_BASE_DIR)/.git/HEAD $(FEED_PKG_DIR)/.git/
 
 $(KISMET_PKG)/.git/HEAD: | $(CONTAINER_BUILT)
 	$(RUN) git clone https://github.com/kismetwireless/kismet-packages.git $(KISMET_PKG)
+	$(RUN) git -C $(KISMET_PKG) checkout -q $(KISMET_PKG_REF)
 
 $(KISMET_COPIED): $(KISMET_PKG)/.git/HEAD $(SDK_READY)
 	mkdir -p $(SDK)/package/kismet-openwrt
