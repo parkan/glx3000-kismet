@@ -18,6 +18,8 @@ SESSION_FILE="$SURVEY_DIR/session.json"
 FEEDER_PID="$SURVEY_DIR/feeder.pid"
 KISMET_PID="$SURVEY_DIR/kismet.pid"
 SOURCES_CONF="$SURVEY_DIR/sources.conf"
+HOP_PID="$SURVEY_DIR/hop-keeper.pid"
+KISMET_URL="http://127.0.0.1:2501"
 CONFIG="/etc/survey/config.json"
 LOG_DIR="/mnt/kismet"
 KISMET_AUTH="survey:survey"
@@ -71,6 +73,7 @@ setup_storage() {
 ensure_monitors() {
 	local i=0 phy mon chans n=0
 	: > "$SOURCES_CONF"
+	rm -f "$SURVEY_DIR"/hop.*
 	for phy in /sys/class/ieee80211/*; do
 		[ -e "$phy" ] || continue
 		phy=$(basename "$phy")
@@ -81,6 +84,7 @@ ensure_monitors() {
 			sed -n 's/.*\[\([0-9]*\)\].*/\1/p' | tr '\n' ',' | sed 's/,$//')
 		if [ -n "$chans" ]; then
 			echo "source=$mon:channels=\"$chans\"" >> "$SOURCES_CONF"
+			echo "$chans" > "$SURVEY_DIR/hop.$mon"
 		else
 			echo "source=$mon" >> "$SOURCES_CONF"
 		fi
@@ -90,12 +94,57 @@ ensure_monitors() {
 	[ "$n" -gt 0 ]
 }
 
+# keep every source on its full hop list for the life of the session.
+#
+# the quoted list in sources.conf only survives the FIRST open. when a capture
+# helper dies (routine under load: 104 times in one hour at a busy site) kismet
+# re-opens the source from a definition it regenerates WITHOUT the quotes, the
+# comma truncates it to "channels=1", and the radio parks on one channel for the
+# rest of the run. nothing in the config format can express a list that
+# survives that, so re-assert the list over the API whenever it drifts.
+#
+# shuffle is forced off while we are here: kismet's shuffled hop steps by 4, and
+# on a 14-channel list gcd(4,14)=2 means it only ever visits every other
+# channel -- 1,3,5..13, never 6. sequential hopping visits all of them.
+hop_norm() { tr ',' '\n' | sort | tr '\n' ','; }
+
+hop_keeper() {
+	local all i name uuid run have shuf want
+	while kill -0 "$(cat "$KISMET_PID" 2>/dev/null)" 2>/dev/null; do
+		sleep 15
+		all=$(curl -s -m 10 -u "$KISMET_AUTH" "$KISMET_URL/datasource/all_sources.json") || continue
+		i=0
+		while :; do
+			name=$(printf '%s' "$all" | jsonfilter -e "@[$i][\"kismet.datasource.name\"]" 2>/dev/null)
+			[ -n "$name" ] || break
+			uuid=$(printf '%s' "$all" | jsonfilter -e "@[$i][\"kismet.datasource.uuid\"]")
+			run=$(printf '%s' "$all" | jsonfilter -e "@[$i][\"kismet.datasource.running\"]")
+			shuf=$(printf '%s' "$all" | jsonfilter -e "@[$i][\"kismet.datasource.hop_shuffle\"]")
+			have=$(printf '%s' "$all" | jsonfilter -e "@[$i][\"kismet.datasource.hop_channels\"][*]" | tr '\n' ',' | sed 's/,$//')
+			i=$((i + 1))
+			[ "$run" = 1 ] && [ -f "$SURVEY_DIR/hop.$name" ] || continue
+			want=$(cat "$SURVEY_DIR/hop.$name")
+			[ "$shuf" = 0 ] && [ "$(echo "$have" | hop_norm)" = "$(echo "$want" | hop_norm)" ] && continue
+			logger -t survey "$name hop state wrong (shuffle=$shuf, list '$have'), restoring"
+			curl -s -m 10 -u "$KISMET_AUTH" -o /dev/null --data-urlencode \
+				"json={\"channels\":[\"$(echo "$want" | sed 's/,/","/g')\"],\"shuffle\":0}" \
+				"$KISMET_URL/datasource/by-uuid/$uuid/set_channel.cmd"
+		done
+	done
+}
+
+stop_hop_keeper() {
+	[ -f "$HOP_PID" ] && kill "$(cat "$HOP_PID")" 2>/dev/null
+	rm -f "$HOP_PID"
+}
+
 cmd_start() {
 	mode="${1:-monitor}"
 	case "$mode" in monitor|scan) ;; *) die "unknown mode: $mode (monitor|scan)" ;; esac
 
 	# clean slate: stop any running kismet + stale state, so a rapid second
 	# "start" can't leave two instances fighting over port 2501
+	stop_hop_keeper
 	stop_kismet
 	rm -f "$SESSION_FILE" "$KISMET_PID" "$FEEDER_PID"
 
@@ -109,6 +158,10 @@ cmd_start() {
 			-p "$LOG_DIR" -t "$session_name" --log-types kismet 2>/dev/null
 		sleep 2
 		pgrep -x kismet | head -1 > "$KISMET_PID"
+		# detach fully: under the cgi an inherited stdout would hold the
+		# http response open for the life of the session
+		"$0" hop-keeper </dev/null >/dev/null 2>&1 &
+		echo "$!" > "$HOP_PID"
 	else
 		# active scan: kismet aggregates, feeder pushes iw-scan results.
 		# needs managed interfaces -- bring radios up if none are present.
@@ -131,6 +184,7 @@ cmd_stop() {
 	is_running || die "no session running"
 	name=$(jsonfilter -i "$SESSION_FILE" -e '@.name' 2>/dev/null)
 	[ -f "$FEEDER_PID" ] && { kill "$(cat "$FEEDER_PID")" 2>/dev/null; rm -f "$FEEDER_PID"; }
+	stop_hop_keeper
 	stop_kismet
 	# leave the monitor vifs up -- the box stays passive-ready. deliberately no
 	# `wifi up` here (that would beacon as an AP).
@@ -148,9 +202,9 @@ cmd_status() {
 	# kismet's JSON keys are FLAT with literal dots in the name, e.g.
 	# {"kismet.common.location.fix": 3}. a dotted jsonfilter path (@.kismet.common...)
 	# is parsed as nesting and matches nothing -- must use bracket notation.
-	devices=$(curl -s -u "$KISMET_AUTH" "http://127.0.0.1:2501/system/status.json" 2>/dev/null | \
+	devices=$(curl -s -u "$KISMET_AUTH" "$KISMET_URL/system/status.json" 2>/dev/null | \
 		jsonfilter -e '@["kismet.system.devices.count"]' 2>/dev/null || echo 0)
-	gps_fix=$(curl -s -u "$KISMET_AUTH" "http://127.0.0.1:2501/gps/location.json" 2>/dev/null | \
+	gps_fix=$(curl -s -u "$KISMET_AUTH" "$KISMET_URL/gps/location.json" 2>/dev/null | \
 		jsonfilter -e '@["kismet.common.location.fix"]' 2>/dev/null || echo 0)
 	[ "$gps_fix" -ge 2 ] 2>/dev/null && gps_fix="true" || gps_fix="false"
 	log_size=$(du -sh "$log_dir" 2>/dev/null | awk '{print $1}')
@@ -163,5 +217,6 @@ case "${1:-}" in
 	start)  cmd_start "$2" ;;
 	stop)   cmd_stop ;;
 	status) cmd_status ;;
+	hop-keeper) hop_keeper ;;
 	*)      echo "usage: survey start [monitor|scan] | stop | status" >&2; exit 1 ;;
 esac
