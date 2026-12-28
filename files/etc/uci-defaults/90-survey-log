@@ -1,0 +1,16 @@
+#!/bin/sh
+# persist the system log to the SD. logd's buffer lives in RAM, and this box
+# dies by hanging or watchdog-rebooting, so without this every crash erases its
+# own evidence. the stock log init defers file logging until the mountpoint
+# holding log_file is actually mounted, so with no SD card nothing is written
+# and the flash overlay can't fill up.
+#
+# log_size is the file's rotation threshold in KiB (one .0 generation is kept);
+# log_buffer_size keeps the in-RAM ring at its old size.
+uci -q batch <<-EOT
+	set system.@system[0].log_file='/mnt/kismet/log/system.log'
+	set system.@system[0].log_size='4096'
+	set system.@system[0].log_buffer_size='128'
+	commit system
+EOT
+exit 0

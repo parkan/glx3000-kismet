@@ -1,0 +1,23 @@
+#!/bin/sh
+# log a one-line resource sample every 10s. with the system log persisted to
+# the SD (see uci-defaults/90-survey-log) the last few lines before a crash say
+# what ran out: memory (avail), kernel memory (slab/unreclaim -- driver leaks
+# show up here, not in any process), cpu (load), or nothing at all, which
+# points at a kernel oops instead. kernel.panic=3 reboots too fast for the oops
+# text itself to reach the card.
+
+while :; do
+	read -r load _ < /proc/loadavg
+	mem=$(awk '
+		/^MemAvailable:/ { a = $2 }
+		/^MemFree:/ { f = $2 }
+		/^Slab:/ { s = $2 }
+		/^SUnreclaim:/ { u = $2 }
+		END { printf "avail=%dk free=%dk slab=%dk unreclaim=%dk", a, f, s, u }' /proc/meminfo)
+	pid=$(pidof kismet)
+	rss=0
+	[ -n "$pid" ] && rss=$(awk '/^VmRSS:/ { print $2 }' "/proc/$pid/status")
+	caps=$(pidof kismet_cap_linux_wifi | wc -w)
+	logger -t survey-health "load=$load $mem kismet_rss=${rss}k caps=$caps"
+	sleep 10
+done

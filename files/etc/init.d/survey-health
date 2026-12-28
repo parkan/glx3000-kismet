@@ -1,0 +1,13 @@
+#!/bin/sh /etc/rc.common
+# periodic resource samples into the system log; see /usr/bin/survey-health.
+
+USE_PROCD=1
+START=96
+STOP=09
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/bin/survey-health
+	procd_set_param respawn
+	procd_close_instance
+}
